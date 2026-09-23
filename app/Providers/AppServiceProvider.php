@@ -2,18 +2,20 @@
 
 namespace App\Providers;
 
-use App\Domain\Wallet\Contracts\IdempotencyContract;
-use App\Domain\Wallet\Contracts\LedgerContract;
-use App\Domain\Wallet\Contracts\TransactionContract;
-use App\Domain\Wallet\Contracts\WalletContract;
-use App\Domain\Wallet\Services\LedgerService;
-use App\Domain\Wallet\Services\TransactionService;
-use App\Domain\Wallet\Services\WalletService;
+use App\Core\Shared\Idempotency\Contracts\IdempotencyContract;
+use App\Core\Ledger\Contracts\LedgerContract;
+use App\Core\Transaction\Contracts\TransactionContract;
+use App\Core\Wallet\Contracts\WalletContract;
+use App\Core\Ledger\Services\LedgerService;
+use App\Core\Transaction\Services\TransactionService;
+use App\Core\Wallet\Services\WalletService;
 use Illuminate\Support\ServiceProvider;
-use App\Domain\Wallet\Services\IdempotencyService;
+use App\Core\Shared\Idempotency\Services\IdempotencyService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use App\Application\Authorization\Contracts\CapabilityPolicy;
+use App\Application\Authorization\Policies\RoleCapabilityPolicy;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -36,6 +38,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             TransactionContract::class,
             TransactionService::class
+        );
+
+        $this->app->bind(
+            CapabilityPolicy::class,
+            RoleCapabilityPolicy::class
         );
     }
 

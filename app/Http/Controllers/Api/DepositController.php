@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Domain\Wallet\Actions\DepositWallet;
-use App\Domain\Wallet\DTOs\DepositData;
-use App\Domain\Wallet\Services\IdempotencyService;
+use App\Application\Authorization\Context\WalletAuthorizationContext;
+use App\Application\Authorization\Policies\WalletAccessPolicy;
+use App\Core\Payment\Services\PaymentService;
+use App\Core\Shared\Idempotency\Services\IdempotencyService;
+use App\Core\Wallet\Actions\DepositWallet;
+use App\Core\Wallet\DTOs\DepositData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Wallet\DepositRequest;
-use App\Payments\Services\PaymentService;
+use App\Models\Wallet;
 use Illuminate\Http\JsonResponse;
 use InvalidArgumentException;
 use RuntimeException;
@@ -18,6 +21,7 @@ final class DepositController extends Controller
         private readonly DepositWallet $depositWallet,
         private readonly PaymentService $paymentService,
         private readonly IdempotencyService $idempotencyService,
+        private readonly WalletAccessPolicy $walletAccessPolicy,
     ) {
     }
 
@@ -45,9 +49,7 @@ final class DepositController extends Controller
          */
         $walletId = (int) $request->validated('wallet_id');
 
-        $wallet = $user->wallets()
-            ->whereKey($walletId)
-            ->first();
+        $wallet = Wallet::query()->find($walletId);
 
         abort_unless(
             $wallet,
@@ -55,17 +57,37 @@ final class DepositController extends Controller
             'Wallet not found.'
         );
 
+        /*
+         * Resource-level authorization.
+         *
+         * Capability middleware answers:
+         * "Can this user deposit?"
+         *
+         * WalletAccessPolicy answers:
+         * "Can this user access this wallet?"
+         */
+        $this->walletAccessPolicy->authorize(
+            $user,
+            new WalletAuthorizationContext($wallet),
+        );
+
         $data = new DepositData(
             amount: (string) $request->validated('amount'),
-            currency: (string) $request->validated('currency'),
+            currency: strtoupper(
+                (string) $request->validated('currency')
+            ),
             phoneNumber: (string) $request->validated('phone_number'),
-            provider: (string) $request->validated('provider'),
-            operator: (string) $request->validated('operator'),
+            provider: strtolower(
+                (string) $request->validated('provider')
+            ),
+            operator: strtolower(
+                (string) $request->validated('operator')
+            ),
         );
 
         /*
          * Idempotency starts only after request-level
-         * and wallet ownership validation has passed.
+         * and wallet authorization validation has passed.
          */
         $replay = $this->idempotencyService->begin(
             user: $user,
@@ -118,7 +140,7 @@ final class DepositController extends Controller
          * Provider interaction happens outside the database
          * transaction.
          *
-         * PaymentService handles unknown provider outcomes.
+         * PaymentService handles provider communication.
          */
         $attempt = $this->paymentService->collect(
             data: $data,
@@ -139,6 +161,7 @@ final class DepositController extends Controller
                     'currency' => $transaction->currency->value,
                     'status' => $transaction->status->value,
                 ],
+
                 'payment_attempt' => [
                     'id' => $attempt->id,
                     'provider' => $attempt->provider,

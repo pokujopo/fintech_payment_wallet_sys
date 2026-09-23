@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Domain\Wallet\Services\AccountService;
+use App\Core\Ledger\Services\AccountService;
 use App\Enums\Currency;
 use Illuminate\Console\Command;
 

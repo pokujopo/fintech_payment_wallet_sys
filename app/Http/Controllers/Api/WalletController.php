@@ -2,19 +2,21 @@
 
 namespace App\Http\Controllers\Api;
 
-
-use App\Domain\Wallet\Actions\TransferMoney;
-use App\Domain\Wallet\DTOs\TransferData;
-use App\Domain\Wallet\Actions\DepositWallet;
-use App\Domain\Wallet\Actions\WithdrawalWallet;
-use App\Domain\Wallet\Contracts\IdempotencyContract;
-use App\Domain\Wallet\DTOs\DepositData;
-use App\Domain\Wallet\DTOs\WithdrawalData;
-use App\Payments\Services\PaymentService;
+use App\Application\Authorization\Context\WalletAuthorizationContext;
+use App\Application\Authorization\Policies\WalletAccessPolicy;
+use App\Core\Payment\Services\PaymentService;
+use App\Core\Shared\Idempotency\Contracts\IdempotencyContract;
+use App\Core\Wallet\Actions\DepositWallet;
+use App\Core\Wallet\Actions\TransferMoney;
+use App\Core\Wallet\Actions\WithdrawalWallet;
+use App\Core\Wallet\DTOs\DepositData;
+use App\Core\Wallet\DTOs\TransferData;
+use App\Core\Wallet\DTOs\WithdrawalData;
+use App\Models\Wallet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 final class WalletController
@@ -25,6 +27,7 @@ final class WalletController
         private readonly PaymentService $paymentService,
         private readonly TransferMoney $transferMoney,
         private readonly IdempotencyContract $idempotency,
+        private readonly WalletAccessPolicy $walletAccessPolicy,
     ) {
     }
 
@@ -77,16 +80,20 @@ final class WalletController
             ],
         ]);
 
-        $wallet = $user->wallets()
-            ->whereKey($validated['wallet_id'])
-            ->first();
+        $wallet = Wallet::query()->find(
+            (int) $validated['wallet_id']
+        );
 
-        if (! $wallet) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Wallet does not belong to this user.',
-            ], Response::HTTP_FORBIDDEN);
-        }
+        abort_unless(
+            $wallet,
+            Response::HTTP_NOT_FOUND,
+            'Wallet not found.'
+        );
+
+        $this->walletAccessPolicy->authorize(
+            $user,
+            new WalletAuthorizationContext($wallet),
+        );
 
         $idempotencyKey = trim(
             (string) $request->header('Idempotency-Key')
@@ -146,30 +153,21 @@ final class WalletController
 
             $response = [
                 'success' => true,
-                'message' =>
-                    'Deposit request submitted successfully.',
-
+                'message' => 'Deposit request submitted successfully.',
                 'data' => [
                     'transaction' => [
                         'id' => $transaction->id,
-                        'reference' =>
-                            $transaction->reference,
-                        'type' =>
-                            $transaction->type->value,
-                        'amount' =>
-                            $transaction->amount,
-                        'currency' =>
-                            $transaction->currency->value,
-                        'status' =>
-                            $transaction->status->value,
+                        'reference' => $transaction->reference,
+                        'type' => $transaction->type->value,
+                        'amount' => $transaction->amount,
+                        'currency' => $transaction->currency->value,
+                        'status' => $transaction->status->value,
                     ],
 
                     'payment_attempt' => [
                         'id' => $attempt->id,
-                        'provider' =>
-                            $attempt->provider,
-                        'status' =>
-                            $attempt->status->value,
+                        'provider' => $attempt->provider,
+                        'status' => $attempt->status->value,
                         'provider_reference' =>
                             $attempt->provider_reference,
                     ],
@@ -193,15 +191,13 @@ final class WalletController
 
             $response = [
                 'success' => false,
-                'message' =>
-                    'Unable to process deposit request.',
+                'message' => 'Unable to process deposit request.',
             ];
 
             $this->idempotency->complete(
                 user: $user,
                 key: $idempotencyKey,
-                statusCode:
-                    Response::HTTP_INTERNAL_SERVER_ERROR,
+                statusCode: Response::HTTP_INTERNAL_SERVER_ERROR,
                 responseBody: $response,
             );
 
@@ -267,16 +263,20 @@ final class WalletController
             ],
         ]);
 
-        $wallet = $user->wallets()
-            ->whereKey($validated['wallet_id'])
-            ->first();
+        $wallet = Wallet::query()->find(
+            (int) $validated['wallet_id']
+        );
 
-        if (! $wallet) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Wallet does not belong to this user.',
-            ], Response::HTTP_FORBIDDEN);
-        }
+        abort_unless(
+            $wallet,
+            Response::HTTP_NOT_FOUND,
+            'Wallet not found.'
+        );
+
+        $this->walletAccessPolicy->authorize(
+            $user,
+            new WalletAuthorizationContext($wallet),
+        );
 
         $idempotencyKey = trim(
             (string) $request->header('Idempotency-Key')
@@ -340,28 +340,20 @@ final class WalletController
                 'success' => true,
                 'message' =>
                     'Withdrawal request submitted successfully.',
-
                 'data' => [
                     'transaction' => [
                         'id' => $transaction->id,
-                        'reference' =>
-                            $transaction->reference,
-                        'type' =>
-                            $transaction->type->value,
-                        'amount' =>
-                            $transaction->amount,
-                        'currency' =>
-                            $transaction->currency->value,
-                        'status' =>
-                            $transaction->status->value,
+                        'reference' => $transaction->reference,
+                        'type' => $transaction->type->value,
+                        'amount' => $transaction->amount,
+                        'currency' => $transaction->currency->value,
+                        'status' => $transaction->status->value,
                     ],
 
                     'payment_attempt' => [
                         'id' => $attempt->id,
-                        'provider' =>
-                            $attempt->provider,
-                        'status' =>
-                            $attempt->status->value,
+                        'provider' => $attempt->provider,
+                        'status' => $attempt->status->value,
                         'provider_reference' =>
                             $attempt->provider_reference,
                     ],
@@ -392,8 +384,7 @@ final class WalletController
             $this->idempotency->complete(
                 user: $user,
                 key: $idempotencyKey,
-                statusCode:
-                    Response::HTTP_INTERNAL_SERVER_ERROR,
+                statusCode: Response::HTTP_INTERNAL_SERVER_ERROR,
                 responseBody: $response,
             );
 
@@ -404,157 +395,156 @@ final class WalletController
         }
     }
 
+    public function transfer(
+        Request $request,
+    ): JsonResponse {
+        $user = $request->user();
 
+        $validated = $request->validate([
+            'receiver_wallet_id' => [
+                'required',
+                'integer',
+                'exists:wallets,id',
+            ],
 
-public function transfer(
-    Request $request,
-): JsonResponse {
-    $user = $request->user();
+            'amount' => [
+                'required',
+                'string',
+                'regex:/^\d+(\.\d{1,4})?$/',
+            ],
 
-    $validated = $request->validate([
-        'receiver_wallet_id' => [
-            'required',
-            'integer',
-            'exists:wallets,id',
-        ],
+            'currency' => [
+                'required',
+                'string',
+                'size:3',
+                'in:TZS',
+            ],
 
-        'amount' => [
-            'required',
-            'string',
-            'regex:/^\d+(\.\d{1,4})?$/',
-        ],
+            'description' => [
+                'nullable',
+                'string',
+                'max:255',
+            ],
+        ]);
 
-        'currency' => [
-            'required',
-            'string',
-            'size:3',
-            'in:TZS',
-        ],
-
-        'description' => [
-            'nullable',
-            'string',
-            'max:255',
-        ],
-    ]);
-
-    /*
-     * Idempotency is required for money movement.
-     */
-    $idempotencyKey = trim(
-        (string) $request->header('Idempotency-Key')
-    );
-
-    if ($idempotencyKey === '') {
-        return response()->json([
-            'success' => false,
-            'message' => 'Idempotency-Key header is required.',
-        ], 422);
-    }
-
-    if (strlen($idempotencyKey) > 128) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Idempotency-Key must not exceed 128 characters.',
-        ], 422);
-    }
-
-    $endpoint = $request->route()->getName()
-        ?? $request->path();
-
-    /*
-     * Replay an already completed request.
-     *
-     * If this returns a response, do not execute the transfer again.
-     */
-    $existingResponse = $this->idempotency->begin(
-        user: $user,
-        key: $idempotencyKey,
-        endpoint: $endpoint,
-        request: $request,
-    );
-
-    if ($existingResponse !== null) {
-        return $existingResponse;
-    }
-
-    try {
         /*
-         * The authenticated user determines the sender.
-         *
-         * Never trust sender_wallet_id from the client.
+         * Idempotency is required for money movement.
          */
-        $senderWallet = $user->wallets()
-            ->where(
-                'currency',
-                $validated['currency']
-            )
-            ->first();
+        $idempotencyKey = trim(
+            (string) $request->header('Idempotency-Key')
+        );
 
-        if (! $senderWallet) {
-            throw new RuntimeException(
-                'Sender wallet not found.'
-            );
+        if ($idempotencyKey === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Idempotency-Key header is required.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $data = new TransferData(
-            receiverWalletId: (int) $validated['receiver_wallet_id'],
-            amount: $validated['amount'],
-            currency: strtoupper(
-                $validated['currency']
-            ),
-            description: $validated['description'] ?? null,
+        if (strlen($idempotencyKey) > 128) {
+            return response()->json([
+                'success' => false,
+                'message' =>
+                    'Idempotency-Key must not exceed 128 characters.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $endpoint = $request->route()->getName()
+            ?? $request->path();
+
+        /*
+         * Replay an already completed request.
+         *
+         * If this returns a response, do not execute
+         * the transfer again.
+         */
+        $existingResponse = $this->idempotency->begin(
+            user: $user,
+            key: $idempotencyKey,
+            endpoint: $endpoint,
+            request: $request,
         );
 
-        $transaction = $this->transferMoney->execute(
-            data: $data,
-            senderWalletId: $senderWallet->id,
-            initiatedBy: $user->id,
-        );
+        if ($existingResponse !== null) {
+            return $existingResponse;
+        }
 
-        $responseBody = [
-            'success' => true,
-            'message' => 'Transfer completed successfully.',
-            'data' => [
-                'transaction' => [
-                    'id' => $transaction->id,
-                    'reference' => $transaction->reference,
-                    'type' => $transaction->type->value,
-                    'amount' => $transaction->amount,
-                    'currency' => $transaction->currency->value,
-                    'status' => $transaction->status->value,
-                    'description' => $transaction->description,
+        try {
+            /*
+             * The authenticated user determines the sender.
+             *
+             * Never trust sender_wallet_id from the client.
+             */
+            $senderWallet = $user->wallets()
+                ->where(
+                    'currency',
+                    $validated['currency']
+                )
+                ->first();
+
+            if (! $senderWallet) {
+                throw new RuntimeException(
+                    'Sender wallet not found.'
+                );
+            }
+
+            $data = new TransferData(
+                receiverWalletId: (int) $validated['receiver_wallet_id'],
+                amount: $validated['amount'],
+                currency: strtoupper(
+                    $validated['currency']
+                ),
+                description: $validated['description'] ?? null,
+            );
+
+            $transaction = $this->transferMoney->execute(
+                data: $data,
+                senderWalletId: $senderWallet->id,
+                initiatedBy: $user->id,
+            );
+
+            $responseBody = [
+                'success' => true,
+                'message' => 'Transfer completed successfully.',
+                'data' => [
+                    'transaction' => [
+                        'id' => $transaction->id,
+                        'reference' => $transaction->reference,
+                        'type' => $transaction->type->value,
+                        'amount' => $transaction->amount,
+                        'currency' => $transaction->currency->value,
+                        'status' => $transaction->status->value,
+                        'description' => $transaction->description,
+                    ],
                 ],
-            ],
-        ];
+            ];
 
-        $this->idempotency->complete(
-            user: $user,
-            key: $idempotencyKey,
-            statusCode: 200,
-            responseBody: $responseBody,
-            transactionId: $transaction->id,
-        );
+            $this->idempotency->complete(
+                user: $user,
+                key: $idempotencyKey,
+                statusCode: Response::HTTP_OK,
+                responseBody: $responseBody,
+                transactionId: $transaction->id,
+            );
 
-        return response()->json(
-            $responseBody,
-            200
-        );
-    } catch (Throwable $e) {
-        report($e);
+            return response()->json(
+                $responseBody,
+                Response::HTTP_OK,
+            );
+        } catch (Throwable $e) {
+            report($e);
 
-        $this->idempotency->release(
-            user: $user,
-            key: $idempotencyKey,
-        );
+            $this->idempotency->release(
+                user: $user,
+                key: $idempotencyKey,
+            );
 
-        return response()->json([
-            'success' => false,
-            'message' => $e instanceof RuntimeException
-                ? $e->getMessage()
-                : 'Transfer could not be completed.',
-        ], 422);
+            return response()->json([
+                'success' => false,
+                'message' => $e instanceof RuntimeException
+                    ? $e->getMessage()
+                    : 'Transfer could not be completed.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
     }
-}
-
 }

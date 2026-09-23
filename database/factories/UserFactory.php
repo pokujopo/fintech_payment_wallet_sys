@@ -2,21 +2,16 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 /**
  * @extends Factory<User>
  */
 class UserFactory extends Factory
 {
-    /**
-     * The current password being used by the factory.
-     */
-    protected static ?string $password;
-
     /**
      * Define the model's default state.
      *
@@ -28,18 +23,70 @@ class UserFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'phone_number' => fake()->unique()->numerify('2557#######'),
+            'role' => UserRole::CUSTOMER,
+            'status' => UserStatus::ACTIVE,
+            'remember_token' => null,
         ];
     }
 
     /**
-     * Indicate that the model's email address should be unverified.
+     * Indicate that the user's email address is unverified.
      */
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Create an agent user.
+     */
+    public function agent(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::AGENT,
+        ]);
+    }
+
+    /**
+     * Create a merchant user.
+     */
+    public function merchant(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::MERCHANT,
+        ]);
+    }
+
+    /**
+     * Create an admin user.
+     */
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role' => UserRole::ADMIN,
+        ]);
+    }
+
+    /**
+     * Create a suspended user.
+     */
+    public function suspended(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => UserStatus::SUSPENDED,
+        ]);
+    }
+
+    /**
+     * Create a frozen user.
+     */
+    public function frozen(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => UserStatus::FROZEN,
         ]);
     }
 }

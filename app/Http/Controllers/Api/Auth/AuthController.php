@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api\Auth;
 
-use App\Domain\Wallet\Services\AccountService;
+use App\Core\Ledger\Services\AccountService;
 use App\Enums\Currency;
 use App\Http\Controllers\Controller;
 use App\Models\User;

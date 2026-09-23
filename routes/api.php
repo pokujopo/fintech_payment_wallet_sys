@@ -1,11 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\Auth\AuthController;
-use App\Http\Controllers\Api\AzamPayWebhookController;
-use App\Http\Controllers\Api\MockPayWebhookController;
 use App\Http\Controllers\Api\DepositController;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\MockPayWebhookController;
 use App\Http\Controllers\Api\WalletController;
+use Illuminate\Support\Facades\Route;
+
 /*
 |--------------------------------------------------------------------------
 | Public Authentication
@@ -25,7 +25,12 @@ Route::prefix('auth')->group(function () {
 | Public Webhooks
 |--------------------------------------------------------------------------
 */
-Route::post('/webhooks/mockpay', [MockPayWebhookController::class, 'handle']);
+
+Route::post(
+    '/webhooks/mockpay',
+    [MockPayWebhookController::class, 'handle']
+);
+
 Route::post(
     '/v1/mockpay/callback',
     [MockPayWebhookController::class, 'handle']
@@ -39,20 +44,54 @@ Route::post(
 
 Route::middleware('auth:sanctum')->group(function () {
 
+    /*
+    |--------------------------------------------------------------------------
+    | Authentication
+    |--------------------------------------------------------------------------
+    */
+
     Route::get('/auth/me', [AuthController::class, 'me'])
         ->name('auth.me');
 
     Route::post('/auth/logout', [AuthController::class, 'logout'])
         ->name('auth.logout');
 
+    /*
+    |--------------------------------------------------------------------------
+    | Wallet - Deposit
+    |--------------------------------------------------------------------------
+    */
+
     Route::post(
         '/wallet/deposit',
         [DepositController::class, 'store']
-    )->name('wallet.deposit');
+    )
+        ->middleware('capability:wallet.deposit')
+        ->name('wallet.deposit');
 
-    Route::post( '/wallet/withdraw', [WalletController::class, 'withdraw'] );
+    /*
+    |--------------------------------------------------------------------------
+    | Wallet - Withdrawal
+    |--------------------------------------------------------------------------
+    */
+
     Route::post(
-    '/wallet/transfer',
-    [WalletController::class, 'transfer']
-);
+        '/wallet/withdraw',
+        [WalletController::class, 'withdraw']
+    )
+        ->middleware('capability:wallet.withdraw')
+        ->name('wallet.withdraw');
+
+    /*
+    |--------------------------------------------------------------------------
+    | Wallet - Transfer
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post(
+        '/wallet/transfer',
+        [WalletController::class, 'transfer']
+    )
+        ->middleware('capability:wallet.transfer')
+        ->name('wallet.transfer');
 });

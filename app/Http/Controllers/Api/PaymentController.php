@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Domain\Wallet\Contracts\IdempotencyContract;
-use App\Domain\Wallet\DTOs\DepositData;
+use App\Core\Shared\Idempotency\Contracts\IdempotencyContract;
+use App\Core\Wallet\DTOs\DepositData;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentAttempt;
 use App\Models\Transaction;
 use App\Models\Wallet;
-use App\Payments\Services\PaymentService;
+use App\Core\Payment\Services\PaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
