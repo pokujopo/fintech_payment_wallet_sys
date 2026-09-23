@@ -6,6 +6,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Auth\AuthenticationException;
 use App\Application\Authorization\Middleware\EnsureCapability;
+use App\Http\Middleware\AuthenticateWithJwt;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -15,13 +16,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias([
-            'user.active' =>
-                \App\Http\Middleware\EnsureUserIsActive::class,
-        ]);
+        
 
         $middleware->alias([
             'capability' => EnsureCapability::class,
+            'jwt' => AuthenticateWithJwt::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

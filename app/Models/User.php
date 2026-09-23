@@ -20,13 +20,13 @@ class User extends Authenticatable
     use Notifiable;
 
     protected $fillable = [
-        'name',
-        'email',
-        'phone_number',
-        'role',
-        'status',
-    ];
-
+    'name',
+    'email',
+    'phone_number',
+    'password',
+    'role',
+    'status',
+];
     protected $hidden = [
         'password',
         'remember_token',

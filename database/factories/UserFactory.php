@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Facades\Hash;
 
 /**
  * @extends Factory<User>
@@ -24,6 +25,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'phone_number' => fake()->unique()->numerify('2557#######'),
+            'password' => Hash::make('password'),
             'role' => UserRole::CUSTOMER,
             'status' => UserStatus::ACTIVE,
             'remember_token' => null,

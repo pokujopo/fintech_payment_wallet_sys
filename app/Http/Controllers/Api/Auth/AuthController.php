@@ -2,66 +2,57 @@
 
 namespace App\Http\Controllers\Api\Auth;
 
-use App\Core\Ledger\Services\AccountService;
-use App\Enums\Currency;
+use App\Application\Authentication\Contracts\AuthenticationService;
+use App\Application\Authentication\Contracts\RegistrationService;
+use App\Application\Authentication\Exceptions\AuthenticationException;
+use App\Application\Authentication\Exceptions\InvalidCredentialsException;
 use App\Http\Controllers\Controller;
-use App\Models\User;
-use App\Models\Wallet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 final class AuthController extends Controller
 {
     public function __construct(
-        private readonly AccountService $accountService,
-    ) {}
+        private readonly AuthenticationService $authenticationService,
+        private readonly RegistrationService $registrationService,
+    ) {
+    }
 
     public function register(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255', 'unique:users,email'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+            ],
+
+            'email' => [
+                'nullable',
+                'email',
+                'max:255',
+                'unique:users,email',
+            ],
+
             'phone_number' => [
                 'required',
                 'string',
                 'regex:/^255\d{9}$/',
                 'unique:users,phone_number',
             ],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+
+            'password' => [
+                'required',
+                'string',
+                'min:8',
+                'confirmed',
+            ],
         ]);
 
-        $result = DB::transaction(function () use ($validated) {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'] ?? null,
-                'phone_number' => $validated['phone_number'],
-                'password' => Hash::make($validated['password']),
-                'role' => 'customer',
-                'status' => 'active',
-            ]);
-
-            $wallet = Wallet::create([
-                'user_id' => $user->id,
-                'currency' => Currency::TZS,
-                'balance' => '0.0000',
-                'status' => 'active',
-            ]);
-
-            $account = $this->accountService->walletAccount($wallet);
-
-            return [
-                'user' => $user,
-                'wallet' => $wallet,
-                'account' => $account,
-            ];
-        });
-
-        $token = $result['user']
-            ->createToken('wallet-api')
-            ->plainTextToken;
+       $result = $this->registrationService->register(
+            $validated
+        );
 
         return response()->json([
             'success' => true,
@@ -70,7 +61,24 @@ final class AuthController extends Controller
                 'user' => $result['user'],
                 'wallet' => $result['wallet'],
                 'account' => $result['account'],
-                'token' => $token,
+                'access_token' => $result['access_token'],
+                'refresh_token' => $result['refresh_token'],
+                'token_type' => 'Bearer',
+                'expires_in' => (int) config(
+                    'jwt.access_ttl',
+                    600,
+                ),
+            ],
+        ], 201);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Registration successful.',
+            'data' => [
+                'user' => $result['user'],
+                'wallet' => $result['wallet'],
+                'account' => $result['account'],
+                'token' => $result['token'],
                 'token_type' => 'Bearer',
             ],
         ], 201);
@@ -84,46 +92,41 @@ final class AuthController extends Controller
                 'string',
                 'regex:/^255\d{9}$/',
             ],
-            'password' => ['required', 'string'],
+
+            'password' => [
+                'required',
+                'string',
+            ],
         ]);
 
-        $user = User::query()
-            ->where('phone_number', $validated['phone_number'])
-            ->first();
-
-        if (
-            ! $user ||
-            ! Hash::check($validated['password'], $user->password)
-        ) {
+        try {
+            $result = $this->authenticationService->login(
+                    $validated['phone_number'],
+                    $validated['password'],
+                );
+        } catch (InvalidCredentialsException) {
             throw ValidationException::withMessages([
                 'phone_number' => [
                     'The provided credentials are incorrect.',
                 ],
             ]);
-        }
-
-        if ($user->status !== 'active') {
+        } catch (AuthenticationException $exception) {
             return response()->json([
                 'success' => false,
-                'message' => 'User account is not active.',
+                'message' => $exception->getMessage(),
             ], 403);
         }
 
-        $user->tokens()->delete();
-
-        $token = $user
-            ->createToken('wallet-api')
-            ->plainTextToken;
-
         return response()->json([
-            'success' => true,
-            'message' => 'Login successful.',
-            'data' => [
-                'user' => $user,
-                'token' => $token,
-                'token_type' => 'Bearer',
-            ],
-        ]);
+                'success' => true,
+                'message' => 'Login successful.',
+                'data' => [
+                    'access_token' => $result['access_token'],
+                    'refresh_token' => $result['refresh_token'],
+                    'token_type' => 'Bearer',
+                    'expires_in' => (int) config('jwt.access_ttl', 600),
+                ],
+            ]);
     }
 
     public function me(Request $request): JsonResponse
@@ -138,9 +141,9 @@ final class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()
-            ->currentAccessToken()
-            ?->delete();
+        $this->authenticationService->logout(
+            $request->user(),
+        );
 
         return response()->json([
             'success' => true,
